@@ -16,6 +16,11 @@ export interface LogEntry {
   turn: number
 }
 
+export interface EventChain {
+  targetId: string
+  chance: number
+}
+
 export interface RandomEvent {
   id: string
   text: string
@@ -27,6 +32,9 @@ export interface RandomEvent {
     wood?: number
     stone?: number
   }
+  weight: number
+  cooldown: number
+  chains: EventChain[]
 }
 
 export type ActionType = 'gatherWood' | 'gatherStone' | 'hunt' | 'drink'

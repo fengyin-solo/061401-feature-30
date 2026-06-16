@@ -96,9 +96,48 @@ export function useGame() {
     }
   }
 
-  function getRandomEvent(): RandomEvent {
-    const index = Math.floor(Math.random() * randomEvents.length)
-    return randomEvents[index]
+  let cooldowns: Map<string, number> = new Map()
+
+  function pickWeightedEvent(): RandomEvent | null {
+    const eligible = randomEvents.filter((e) => {
+      const lastTurn = cooldowns.get(e.id)
+      return lastTurn === undefined || state.value.turn - lastTurn >= e.cooldown
+    })
+    if (eligible.length === 0) return null
+    const totalWeight = eligible.reduce((sum, e) => sum + e.weight, 0)
+    let roll = Math.random() * totalWeight
+    for (const event of eligible) {
+      roll -= event.weight
+      if (roll <= 0) return event
+    }
+    return eligible[eligible.length - 1]
+  }
+
+  function tryChainEvent(source: RandomEvent): RandomEvent | null {
+    if (source.chains.length === 0) return null
+    for (const chain of source.chains) {
+      if (Math.random() >= chain.chance) continue
+      const target = randomEvents.find((e) => e.id === chain.targetId)
+      if (!target) continue
+      const lastTurn = cooldowns.get(target.id)
+      if (lastTurn !== undefined && state.value.turn - lastTurn < target.cooldown) continue
+      return target
+    }
+    return null
+  }
+
+  function triggerEvent(event: RandomEvent) {
+    cooldowns.set(event.id, state.value.turn)
+    applyEffects(event.effects)
+    const eventLogType = event.type === 'good' ? 'good' : event.type === 'bad' ? 'bad' : 'event'
+    addLog(event.text, eventLogType)
+    const chained = tryChainEvent(event)
+    if (chained) {
+      cooldowns.set(chained.id, state.value.turn)
+      applyEffects(chained.effects)
+      const chainLogType = chained.type === 'good' ? 'good' : chained.type === 'bad' ? 'bad' : 'event'
+      addLog(chained.text, chainLogType)
+    }
   }
 
   function checkGameOver() {
@@ -130,11 +169,10 @@ export function useGame() {
 
     addLog(`第 ${state.value.turn} 回合：${actionNames[action]}`, 'action')
 
-    const event = getRandomEvent()
-    applyEffects(event.effects)
-
-    const eventLogType = event.type === 'good' ? 'good' : event.type === 'bad' ? 'bad' : 'event'
-    addLog(event.text, eventLogType)
+    const event = pickWeightedEvent()
+    if (event) {
+      triggerEvent(event)
+    }
 
     checkGameOver()
   }
@@ -167,6 +205,7 @@ export function useGame() {
       logs: [],
     }
     logIdCounter = 0
+    cooldowns = new Map()
     addLog('你醒来发现自己身处荒野中，需要想办法生存下去...', 'system')
   }
 
